@@ -53,7 +53,7 @@ local json = require("json")
 
 local Updates = {
 	baseUrl = "https://api.github.com/",
-	repo = "pbranly/Inaturalist-Identifier-Lightroom",
+	repo = "mtnbiker777/Inaturalist-Identifier-Lightroom",
 }
 
 ------------------------------------------------------------

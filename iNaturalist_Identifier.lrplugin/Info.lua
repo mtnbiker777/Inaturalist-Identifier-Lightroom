@@ -38,10 +38,10 @@ Calling script
 ]]
 return {
 	-- [Step 1] Display name in Lightroom (localized)
-	LrPluginName = LOC("$$$/iNat/PluginName=iNaturalist Identification"),
+	LrPluginName = LOC("$$$/iNat/PluginName=iNaturalist Identification JG"),
 
 	-- [Step 2] Unique identifier for the plugin
-	LrToolkitIdentifier = "com.example.iNaturalistBirdIdentifier",
+	LrToolkitIdentifier = "com.example.iNaturalistBirdIdentifier.JG",
 
 	-- [Step 3] Supported Lightroom SDK versions
 	LrSdkVersion = 14.0,
