@@ -1,14 +1,9 @@
---[[============================================================
-TokenUpdater.lua
-------------------------------------------------------------
-Gère le token iNaturalist pour le plugin Lightroom.
-============================================================]]
-
 -- Step 1: Lightroom SDK imports
 local LrPrefs = import("LrPrefs")
 local LrDialogs = import("LrDialogs")
 local LrView = import("LrView")
 local LrTasks = import("LrTasks")
+local LrFunctionContext = import("LrFunctionContext")
 
 local logger = require("Logger")
 
@@ -18,10 +13,8 @@ local MAC_ENV = false
 do
 	local pluginPath = (_PLUGIN and _PLUGIN.path) or ""
 	if pluginPath ~= "" then
-		-- If path contains backslash, assume Windows
 		if pluginPath:find("\\") then
 			WIN_ENV = true
-		-- If path starts with '/', assume macOS / Unix-like
 		elseif pluginPath:sub(1, 1) == "/" then
 			MAC_ENV = true
 		end
@@ -53,68 +46,92 @@ local function getTokenStatusText()
 	end
 end
 
--- Step 4: Function to run token update UI
-local function runUpdateTokenScript()
+-- Step 4: Function to run token update UI (with optional completion callback)
+local function runUpdateTokenScript(onSuccessCallback)
 	LrTasks.startAsyncTask(function()
-		local prefs = LrPrefs.prefsForPlugin()
-		local f = LrView.osFactory()
-		local props = { token = prefs.token or "" }
+		LrFunctionContext.callWithContext("TokenUpdaterDialog", function(context)
+			local prefs = LrPrefs.prefsForPlugin()
+			local f = LrView.osFactory()
+			local props = { token = prefs.token or "" }
+			local saved = false
 
-		-- Function to open token generation page
-		local function openTokenPage()
-			local url = "https://www.inaturalist.org/users/api_token"
-			local openCommand
-			if WIN_ENV then
-				openCommand = 'start "" "' .. url .. '"'
-			elseif MAC_ENV then
-				openCommand = 'open "' .. url .. '"'
-			else
-				openCommand = 'xdg-open "' .. url .. '"'
+			local function openTokenPage()
+				local url = "https://www.inaturalist.org/users/api_token"
+				local openCommand
+				if WIN_ENV then
+					openCommand = 'start "" "' .. url .. '"'
+				elseif MAC_ENV then
+					openCommand = 'open "' .. url .. '"'
+				else
+					openCommand = 'xdg-open "' .. url .. '"'
+				end
+				logger.logMessage("[TokenUpdater] Opening token page with command: " .. openCommand)
+				LrTasks.execute(openCommand)
 			end
-			logger.logMessage("[TokenUpdater] Opening token page with command: " .. openCommand)
-			-- Exécute la commande d'ouverture
-			LrTasks.execute(openCommand)
-		end
 
-		-- Modal UI
-		local contents = f:column({
-			bind_to_object = props,
-			spacing = f:control_spacing(),
+			local contents
 
-			f:static_text({
-				title = LOC(
-					"$$$/iNat/TokenDialog/Instruction=Please paste your iNaturalist token (valid for 24 hours):"
-				),
-				width = 400,
-			}),
+			contents = f:column({
+				bind_to_object = props,
+				spacing = f:control_spacing(),
 
-			f:edit_field({
-				value = LrView.bind("token"),
-				width_in_chars = 80,
-			}),
+				f:static_text({
+					title = LOC(
+						"$$$/iNat/TokenDialog/Instruction=Please paste your iNaturalist token (valid for 24 hours):"
+					),
+					width = 400,
+				}),
 
-			f:push_button({
-				title = LOC("$$$/iNat/TokenDialog/OpenPage=Open token generation page"),
-				action = openTokenPage,
-			}),
+				f:edit_field({
+					value = LrView.bind("token"),
+					width_in_chars = 80,
+				}),
 
-			f:push_button({
-				title = LOC("$$$/iNat/TokenDialog/Save=Save token"),
-				action = function()
-					prefs.token = props.token
-					prefs.tokenTimestamp = os.time()
-					logger.logMessage(
-						"[TokenUpdater] Token saved. Timestamp updated to " .. tostring(prefs.tokenTimestamp)
-					)
-					LrDialogs.message(LOC("$$$/iNat/TokenDialog/Saved=Token successfully saved."))
-				end,
-			}),
-		})
+				f:row({
+					f:push_button({
+						title = LOC("$$$/iNat/TokenDialog/OpenPage=Open token generation page"),
+						action = openTokenPage,
+					}),
 
-		LrDialogs.presentModalDialog({
-			title = LOC("$$$/iNat/TokenDialog/Title=iNaturalist Token Setup"),
-			contents = contents,
-		})
+					f:push_button({
+						title = LOC("$$$/iNat/TokenDialog/Save=Save token"),
+						action = function()
+							local trimmed = (props.token or ""):match("^%s*(.-)%s*$")
+							if trimmed == "" then
+								LrDialogs.message(
+									LOC("$$$/iNat/PluginName=iNaturalist Identification"),
+									"Please paste a valid token before saving.",
+									"warning"
+								)
+								return
+							end
+							prefs.token = trimmed
+							prefs.tokenTimestamp = os.time()
+							saved = true
+							logger.logMessage(
+								"[TokenUpdater] Token saved. Timestamp updated to " .. tostring(prefs.tokenTimestamp)
+							)
+							LrDialogs.stopModalWithResult(contents, "ok")
+						end,
+					}),
+				}),
+			})
+
+			local result = LrDialogs.presentModalDialog({
+				title = LOC("$$$/iNat/TokenDialog/Title=iNaturalist Token Setup"),
+				contents = contents,
+				actionVerb = LOC("$$$/iNat/Dialog/Close=Close"),
+			})
+
+			logger.logMessage(
+				"[TokenUpdater] Dialog closed (result=" .. tostring(result) .. ", saved=" .. tostring(saved) .. ")"
+			)
+
+			if saved and type(onSuccessCallback) == "function" then
+				logger.logMessage("[TokenUpdater] Token updated; resuming identification workflow.")
+				onSuccessCallback()
+			end
+		end)
 	end)
 end
 

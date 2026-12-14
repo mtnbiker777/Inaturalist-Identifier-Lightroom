@@ -1,81 +1,10 @@
---[[
-============================================================
-Functional Description
-------------------------------------------------------------
-This module `selectAndTagResults.lua` parses a text string
-coming from iNaturalist identification results, extracts
-recognized species, and shows a Lightroom dialog where the
-user can choose which species to add as keywords.
-
-Functional flow:
-1. Parse the identification results string and extract the
-   recognized species list with French name, Latin name, and
-   confidence percentage.
-2. Build a Lightroom modal dialog with checkboxes for each
-   detected species.
-3. Allow the user to select which species will be added.
-4. Add the selected keywords to the provided photo in Lightroom,
-   creating new keywords if necessary.
-5. After successful keyword addition, call observation_selection
-   to ask user about iNaturalist submission.
-   ⚠️ NOTE: observation_selection is currently DISABLED
-   (calls are commented out, kept for future use).
-6. Log all actions in detail using `logger.lua`.
-
-------------------------------------------------------------
-Modules and Scripts Used
-------------------------------------------------------------
-- Lightroom SDK:
-  * LrDialogs          : UI dialogs
-  * LrFunctionContext  : Scoped UI context
-  * LrBinding          : Bind data to UI elements
-  * LrView             : UI controls
-  * LrApplication      : Access to catalog and photos
-  -- * LrPathUtils      : For path operations (unused)
-  -- * LrFileUtils      : For file existence checks (unused)
-  -- * LrPrefs          : Access to plugin preferences (unused)
-- logger.lua           : Logging utility (English logs)
-- observation_selection.lua : Handles iNaturalist submission
-                              (⚠️ currently disabled)
-
-------------------------------------------------------------
-Scripts Using This Script
-------------------------------------------------------------
-- Typically called by:
-  * AnimalIdentifier.lua
-  * Other modules processing iNaturalist API responses
-
-------------------------------------------------------------
-Numbered Steps
-------------------------------------------------------------
-1. Import required modules (Lightroom SDK + logger + observation_selection).
-2. Define `showSelection` function.
-   2.1. Locate "Recognized species" section in the results string.
-   2.2. Parse each line to extract species (name + confidence).
-   2.3. Check that at least one valid species was parsed.
-   2.4. Create a Lightroom UI with checkboxes for species.
-   2.5. Show modal dialog and handle user choice.
-   2.6. If user confirmed, collect selected species.
-   2.7. If none selected, notify and exit.
-   2.8. Add selected species as keywords to the given photo.
-   2.9. Call observation_selection to ask about iNaturalist submission.
-        (⚠️ disabled, code commented out but preserved).
-   2.10. Log success or cancellation.
-3. Export `showSelection` function.
-
-Each step is logged in English using `logger.lua`.
-============================================================
-]]
-
 -- [Step 1] Import Lightroom SDK modules
 local _LrDialogs = import("LrDialogs") -- luacheck: ignore 512
 local LrFunctionContext = import("LrFunctionContext")
 local LrBinding = import("LrBinding")
 local LrView = import("LrView")
 local LrApplication = import("LrApplication")
--- local _LrPathUtils      = import "LrPathUtils"      -- luacheck: ignore 512
--- local _LrFileUtils      = import "LrFileUtils"      -- luacheck: ignore 512
--- local _LrPrefs          = import "LrPrefs"          -- luacheck: ignore 512
+local LrPrefs = import("LrPrefs")
 
 -- [Step 1] Import logger and observation_selection
 local logger = require("Logger")
@@ -104,7 +33,7 @@ local function showSelection(resultsString, photo)
 	local subResult = resultsString:sub(startIndex)
 	logger.logMessage("[2.1] Extracted recognized species section:\n" .. subResult)
 
-	-- [2.2] Parse species lines
+	-- [2.2] Parse species lines (store both common and latin names separately)
 	logger.logMessage("[2.2] Parsing species lines.")
 	local parsedItems = {}
 	for line in subResult:gmatch("[^\r\n]+") do
@@ -114,11 +43,14 @@ local function showSelection(resultsString, photo)
 			local pourcentNum = tonumber(pourcent) or 0
 			if pourcentNum >= 5 then -- ignore species < 5%
 				local rounded = string.format("%.0f", pourcentNum)
-				local keyword = (nom_fr == "Unknown") and nom_latin or string.format("%s (%s)", nom_fr, nom_latin)
 				local label = (nom_fr == "Unknown") and string.format("%s — %s%%", nom_latin, rounded)
 					or string.format("%s (%s) — %s%%", nom_fr, nom_latin, rounded)
-				logger.logMessage("[2.2] Parsed species: label='" .. label .. "', keyword='" .. keyword .. "'")
-				table.insert(parsedItems, { label = label, keyword = keyword })
+				logger.logMessage("[2.2] Parsed species: label='" .. label .. "'")
+				table.insert(parsedItems, {
+					label = label,
+					commonName = nom_fr,
+					scientificName = nom_latin,
+				})
 			else
 				logger.logMessage("[2.2] Ignored species with confidence < 5%: " .. line)
 			end
@@ -138,11 +70,19 @@ local function showSelection(resultsString, photo)
 	end
 	logger.logMessage("[2.3] Parsed " .. tostring(#parsedItems) .. " species.")
 
-	-- [2.4] Build modal dialog with checkboxes
+	-- [2.4] Build modal dialog with checkboxes and persistent scientific-name option
 	logger.logMessage("[2.4] Building modal dialog with species checkboxes.")
 	LrFunctionContext.callWithContext("showSelection", function(context)
+		local prefs = LrPrefs.prefsForPlugin()
 		local f = LrView.osFactory()
 		local props = LrBinding.makePropertyTable(context)
+
+		-- Default to true if preference has never been set
+		if prefs.includeScientificName == nil then
+			prefs.includeScientificName = true
+		end
+		props.includeScientificName = prefs.includeScientificName
+
 		local checkboxes = {}
 		for i, item in ipairs(parsedItems) do
 			local key = "item_" .. i
@@ -156,11 +96,21 @@ local function showSelection(resultsString, photo)
 			)
 			logger.logMessage("[2.4] Added checkbox for species: " .. item.label)
 		end
-		local contents = f:scrolled_view({
-			width = 500,
-			height = 300,
+
+		local contents = f:column({
 			bind_to_object = props,
-			f:column(checkboxes),
+			spacing = f:control_spacing(),
+
+			f:scrolled_view({
+				width = 500,
+				height = 280,
+				f:column(checkboxes),
+			}),
+
+			f:checkbox({
+				title = LOC("$$$/iNat/Dialog/IncludeScientificName=Include scientific name in keyword"),
+				value = LrView.bind("includeScientificName"),
+			}),
 		})
 
 		-- [2.5] Show dialog
@@ -172,13 +122,26 @@ local function showSelection(resultsString, photo)
 		})
 
 		if result == "ok" then
-			-- [2.6] Collect selected keywords
+			-- Save the scientific name preference
+			local includeSci = props.includeScientificName == true
+			prefs.includeScientificName = includeSci
+			logger.logMessage("[2.6] Include scientific name preference saved: " .. tostring(includeSci))
+
+			-- [2.6] Collect selected keywords formatted per preference
 			local selectedKeywords = {}
 			for i, item in ipairs(parsedItems) do
 				local key = "item_" .. i
 				if props[key] == true then
-					table.insert(selectedKeywords, item.keyword)
-					logger.logMessage("[2.6] User selected: " .. item.keyword)
+					local keyword
+					if item.commonName == "Unknown" then
+						keyword = item.scientificName
+					elseif includeSci then
+						keyword = string.format("%s (%s)", item.commonName, item.scientificName)
+					else
+						keyword = item.commonName
+					end
+					table.insert(selectedKeywords, keyword)
+					logger.logMessage("[2.6] User selected: " .. keyword)
 				end
 			end
 
