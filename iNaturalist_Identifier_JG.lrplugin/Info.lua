@@ -38,7 +38,7 @@ Calling script
 ]]
 return {
 	-- [Step 1] Display name in Lightroom (localized)
-	LrPluginName = LOC("$$$/iNatJG/PluginName=JG - iNaturalist ID"),
+	LrPluginName = LOC("$$$/iNatJG/PluginName=iNaturalist ID JG"),
 
 	-- [Step 2] Unique identifier for the plugin
 	LrToolkitIdentifier = "com.mtnbiker777.iNaturalistIdentifier.JG",
@@ -53,7 +53,7 @@ return {
 	-- [Step 5] Script launched from the "File > Export" menu
 	LrExportMenuItems = {
 		{
-			title = LOC("$$$/iNatJG/MenuItem=JG - Identify wildlife via iNaturalist"),
+			title = LOC("$$$/iNatJG/MenuItem=Identify wildlife via iNaturalist (JG)"),
 			file = "main.lua",
 		},
 	},
