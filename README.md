@@ -20,6 +20,12 @@
 > By using this plugin, you acknowledge and accept these precautions.  
 
 ---
+# Fork description
+I have made a couple of small changes to the flow of this already excellent code to make the flow of updating your iNat API key just a little smoother by reducing the dialog boxes when it expires as well and continuing with the ID once the new API key has been pasted in and saved. Additionally I have added an option to include (or not) the scientific name in the Lightroom tag (personally I don't). 
+# Chrome Plug in
+I've also added the code for a Google chrome plugin that will use an existing signed in session in iNat to automatically get a new API key, put it in the clipboard as well as save it to a file. The included Chomr inat API Key extension is a zip in this fork that muse be uncompressed and then installed as a plug-in within chrome. 
+# Powershell script
+Lastly I have created a powershell 7 script that uses the exact same logic to do an ID from iNat of a pic you call this script with. This uses a file with the API key that the Chrome plug in creates, so is dependent on the Chrome Plug in. 
 
 ## 📌 Table of Contents
 
