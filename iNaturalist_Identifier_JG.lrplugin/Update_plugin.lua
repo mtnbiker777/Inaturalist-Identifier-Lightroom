@@ -75,6 +75,11 @@ local function getLatestRelease()
 			.. tostring(respHeaders.error)
 	)
 
+	if respHeaders.status == 404 then
+		logger.logMessage("[Step 1] No releases published yet on GitHub (404).")
+		return nil
+	end
+
 	if respHeaders.error or respHeaders.status ~= 200 then
 		LrDialogs.message(
 			LOC("$$$/iNat/PluginName=iNaturalist Identification"),
@@ -107,7 +112,7 @@ local function findPluginZipAsset(release)
 		return nil
 	end
 	for _, asset in ipairs(release.assets) do
-		if asset.name:match("^iNaturalist_Identifier%.lrplugin") and asset.name:match("%.zip$") then
+		if asset.name:match("^iNaturalist_Identifier%.JG%.lrplugin") and asset.name:match("%.zip$") then
 			logger.logMessage("[Step 2] Found plugin ZIP asset: " .. asset.name)
 			return asset.browser_download_url
 		end
@@ -166,7 +171,7 @@ local function extractZip(zipPath, tmpDir)
 		return nil
 	end
 
-	local pluginDir = LrPathUtils.child(tmpDir, "iNaturalist_Identifier.lrplugin")
+	local pluginDir = LrPathUtils.child(tmpDir, "iNaturalist_Identifier.JG.lrplugin")
 	if LrFileUtils.exists(pluginDir) then
 		logger.logMessage("[Step 4] Extracted plugin directory found: " .. pluginDir)
 		return pluginDir
