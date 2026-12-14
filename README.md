@@ -121,7 +121,7 @@ Want to contribute? Great!
 ## 📄 License
 
 This project is licensed under the MIT License. See the LICENSE file.  
-Developed by Philippe Branly.
+Developed by Philippe Branly, and forked by John Galea.
 
 ---
 
