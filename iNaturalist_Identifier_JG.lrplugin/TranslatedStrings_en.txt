@@ -11,11 +11,11 @@
 "$$$/iNat/Bezel/AnalysisDone=Analysis completed."
 
 # Info.lua
-"$$$/iNatJG/PluginName=JG - iNaturalist ID"
-"$$$/iNatJG/MenuItem=JG - Identify wildlife via iNaturalist"
+"$$$/iNatJG/PluginName=iNaturalist ID JG"
+"$$$/iNatJG/MenuItem=Identify wildlife via iNaturalist (JG)"
 
 # Logger.lua
-"$$$/iNat/PluginName=JG - iNaturalist ID"
+"$$$/iNat/PluginName=iNaturalist ID JG"
 "$$$/iNat/Log/PluginStarted=== Plugin launched ==="
 
 # PluginInfoProvider.lua
@@ -58,4 +58,3 @@
 
 # export_photo_to_tempo.lua
 "$$$/iNat/Log/JPGDeleted=JPG file deleted:"
-```[cite: 4, 17]
