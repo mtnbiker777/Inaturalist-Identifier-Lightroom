@@ -1,0 +1,1 @@
+pwsh .\inat-id.ps1 %1
